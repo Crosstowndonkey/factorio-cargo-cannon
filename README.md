@@ -15,7 +15,9 @@ A Factorio 2.1 / Space Age mod: fire capsules of cargo between surfaces.
   The cannon sends **Receiver space** (empty stacks in its target, minus capsules already on their way), **Cannon
   charge** (%) and its contents to its circuit network - fire only while Receiver space > 0 and nothing will crash.
   Its two signals go on the wire you connected, or red if both are. With several cannons on one wire, other machines
-  see their signals added up, but a condition on either signal reads that cannon's own value.
+  see their signals added up, but a condition on either signal reads that cannon's own value. In the cannon's panel
+  both signals are tiles showing their value: hover one and press **Q** to pick the signal up, then click a condition's
+  signal slot to put it there (as with signals in the game's own panels).
 - **Logistics:** inserters load and empty both buildings; the cannon is a requester chest and the receiver a
   passive provider for robots. (Space platforms have no robots - use inserters there.)
 
@@ -38,12 +40,12 @@ with it.
   - `main` (tests/dc-tests/main.lua, 25 checks): shots, crashes, robots, inserters, readouts, research;
   - `circuit` (57): every comparator, a second signal, red + green, item signals, Anything / Everything / Each, switching on and off,
     targets by signal, shared wires, what other machines see;
-  - `situations` (39): platforms leaving or travelling, quality, spoilage, armour equipment, power, cannons and
-    receivers destroyed mid-flight, a deleted planet, copy / paste, blueprints, the GUI;
+  - `situations` (44): platforms leaving or travelling, quality, spoilage, armour equipment, power, cannons and
+    receivers destroyed mid-flight, a deleted planet, copy / paste, blueprints, the GUI (incl. the signal tiles and Q);
   - `edge` (26): rewiring, robot quality upgrades with a capsule in the air, destroyed and rebuilt buildings, no power,
     cargo and signals from removed mods, helpers destroyed behind the mod's back;
-  - `qa` (17): the 0.2.2 QA pass - quality capsules, a deleted platform whose surface index is reused, cloned
-    buildings, channels, receivers in blueprints and copy / paste, buildings placed without an event, the panel's controls;
+  - `qa` (18): the 0.2.2 and 0.2.3 QA passes - quality capsules, a deleted platform whose surface index is reused, cloned
+    buildings, channels, receivers in blueprints and copy / paste, buildings placed without an event, the panel's controls, a panel left open in a 0.2.2 save;
   - `saveload` (tests/dc-saveload, 8): saved with capsules in the air on a headless server, loaded, and landed;
   - `upgrade` (8): the same, but saved by the last released version (from git) and loaded with this one.
 - `tools/run_screens.sh` opens a real game window for about a minute (throwaway save) and saves screenshots of what

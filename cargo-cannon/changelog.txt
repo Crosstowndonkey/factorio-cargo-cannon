@@ -1,4 +1,11 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.2.3
+Date: 2026-12-02
+  Changes:
+    - The cannon's two signals (Receiver space and Cannon charge) are now shown as signal tiles with their value, like
+      in the game's own circuit panels. Hover one and press Q (pipette) to pick the signal up, then click a condition's
+      signal slot - such as Enable if - to put it there. Thanks to ______Sage______ for the suggestion.
+---------------------------------------------------------------------------------------------------
 Version: 0.2.2
 Date: 2026-11-25
   Bugfixes:

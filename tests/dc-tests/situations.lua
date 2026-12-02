@@ -231,6 +231,27 @@ function S.tick(T, tick)
     local frame = player.gui.relative.dc_panel
     check("GUI: the panel's status updates", frame and frame.dc_status.caption and frame.dc_status.caption[1] ~= nil,
           frame and serpent.line(frame.dc_status.caption))
+    -- the two signals are slots like the game's circuit panels: the signal itself on hover (so Q can pick it up),
+    -- this cannon's own value on the tile
+    local g = DC("cannon", T.gui_cannon)
+    for _, t in pairs({{"dc_space", "cargo-cannon-receiver-space", "space"}, {"dc_charge_signal", "cargo-cannon-charge", "charge"}}) do
+      local tile = frame and frame.dc_signals and frame.dc_signals[t[1]]
+      local et = tile and tile.elem_tooltip
+      check("GUI: " .. t[3] .. " is a signal tile", tile and tile.type == "sprite-button" and et and et.type == "signal" and
+            et.signal_type == "virtual" and et.name == t[2] and tile.sprite == "virtual-signal/" .. t[2],
+            tile and serpent.line({tile.type, et, tile.sprite}))
+      check("GUI: the " .. t[3] .. " tile shows the cannon's value", tile and g and tile.number == (g[t[3]] or 0),
+            tile and serpent.line({tile.number, g and g[t[3]]}))
+    end
+    -- Q (pipette) over a tile, over another element of the panel, and over nothing: no error. (A script can't see a
+    -- signal held in the hand; that it lands in a condition was checked with a real keyboard on 2026-12-02.)
+    local q_ok, q_err = pcall(function()
+      for _, el in pairs({frame.dc_signals.dc_space, frame.dc_signals.dc_charge_signal, frame.dc_target}) do
+        DC("test_gui_event", "cargo-cannon-pipette", {player_index = player.index, element = el, input_name = "cargo-cannon-pipette"})
+      end
+      DC("test_gui_event", "cargo-cannon-pipette", {player_index = player.index, input_name = "cargo-cannon-pipette"})
+    end)
+    check("GUI: Q over the signal tiles runs without error", q_ok, q_err)
     local ok, err = opened_ok(player, T.gui_rx)
     frame = player.gui.relative.dc_panel
     check("GUI: opening a receiver shows its panel", ok and has(frame, "dc_name") and has(frame, "dc_channel"), err)

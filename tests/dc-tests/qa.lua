@@ -1,4 +1,4 @@
--- Suite "qa": scenarios from the 0.2.2 QA pass. Each one was a bug (or a gap) in 0.2.1.
+-- Suite "qa": scenarios from the 0.2.2 and 0.2.3 QA passes. Each one was a bug (or a gap) found by a pass.
 local C = require("common")
 local DC, check, count, CHEST = C.DC, C.check, C.count, C.CHEST
 local S = {}
@@ -175,6 +175,31 @@ function S.tick(T, tick)
     player.opened = nil
   end
 
+  if tick == 20 then
+    -- 8 (0.2.3 pass): a save made by 0.2.2 with a cannon's window open still holds 0.2.2's panel (two text labels, no
+    -- signal tiles). Turn a fresh panel back into that and leave it open: the next refresh must not crash on it.
+    local player = game.get_player(1)
+    local frame = open(player, T.quiet)
+    T.old_panel_made = frame ~= nil and frame.dc_signals ~= nil
+    if frame then
+      frame.dc_signals.destroy()
+      frame.add{type = "label", name = "dc_space"}
+      frame.add{type = "label", name = "dc_charge_signal"}
+    end
+  end
+  if tick == 45 then
+    local player = game.get_player(1)
+    local frame = player.gui.relative.dc_panel
+    local tiles = frame and frame.dc_signals
+    local q = DC("cannon", T.quiet)
+    T.old_panel_rebuilt = T.old_panel_made and tiles and tiles.dc_space and tiles.dc_charge_signal and
+      tiles.dc_space.number == (q.space or 0) and tiles.dc_charge_signal.number == (q.charge or 0) and
+      not (frame.dc_space and frame.dc_space.type == "label")
+    T.old_panel_info = serpent.line({made = T.old_panel_made, tiles = tiles ~= nil,
+      space = tiles and tiles.dc_space and tiles.dc_space.number, charge = tiles and tiles.dc_charge_signal and tiles.dc_charge_signal.number})
+    player.opened = nil
+  end
+
   if tick == 1500 then
     -- 1
     local caps = T.q.get_inventory(CHEST)[1]
@@ -227,6 +252,9 @@ function S.tick(T, tick)
       T.g_by_signal_caption == "dc-gui.status-no-signal", tostring(T.g_by_signal_caption))
     local gr = DC("receiver", T.g_rx2)
     check("panel: the receiver's name and channel can be typed in", gr.name == "Cable dock" and gr.channel == 515, gr.name .. " #" .. gr.channel)
+    -- 8
+    check("panel: an old panel left open in a 0.2.2 save is rebuilt with the signal tiles (no crash)",
+      T.old_panel_rebuilt, T.old_panel_info)
     return true
   end
 end

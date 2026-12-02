@@ -351,3 +351,7 @@ data:extend({
     },
   },
 })
+
+-- Q (the game's pipette, whatever key the player has it on) over one of the signal tiles in the cannon's panel picks
+-- that signal up, as Q over a signal in the game's own panels does. The game doesn't do it for a mod's tiles by itself.
+data:extend({{type = "custom-input", name = "cargo-cannon-pipette", key_sequence = "", linked_game_control = "pipette"}})

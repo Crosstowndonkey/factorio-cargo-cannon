@@ -725,8 +725,17 @@ local function open_cannon_panel(player, entity)
 
   frame.add{type = "line"}
   frame.add{type = "label", caption = {"dc-gui.signals"}, style = "caption_label", tooltip = {"dc-gui.signals-tooltip"}}
-  frame.add{type = "label", name = "dc_space", tooltip = {"dc-gui.space-tooltip"}}
-  frame.add{type = "label", name = "dc_charge_signal", tooltip = {"dc-gui.charge-tooltip"}}
+  -- Each signal is a slot like the game's own circuit panels: its value on the tile, the signal's own tooltip on hover
+  -- (so the player can pipette it with Q and use it in a condition), and its name beside it.
+  local tiles = frame.add{type = "table", name = "dc_signals", column_count = 2}
+  tiles.style.vertical_align = "center"
+  for _, s in pairs({{"dc_space", SPACE_SIGNAL, "space"}, {"dc_charge_signal", CHARGE_SIGNAL, "charge"}}) do
+    local name, signal, key = s[1], s[2], s[3]
+    tiles.add{type = "sprite-button", name = name, style = "compact_slot", sprite = "virtual-signal/" .. signal.name,
+              number = 0, tooltip = {"dc-gui." .. key .. "-tooltip"}, tags = {dc_signal = signal.name},
+              elem_tooltip = {type = "signal", signal_type = "virtual", name = signal.name}}
+    tiles.add{type = "label", caption = {"dc-gui.signal-" .. key}, tooltip = {"dc-gui." .. key .. "-tooltip"}}
+  end
   local hint = frame.add{type = "label", caption = {"dc-gui.condition-hint"}}
   hint.style.single_line = false
   hint.style.maximal_width = 300
@@ -752,6 +761,13 @@ local function refresh_panel(player)
   if entity.name == CANNON then
     local c = storage.cannons[entity.unit_number]
     if not c then return end
+    if not frame.dc_signals then
+      -- a panel made by 0.2.2 or older, saved while it was open (an autosave): build it again in today's layout
+      frame.destroy()
+      open_cannon_panel(player, entity)
+      frame = player.gui.relative[PANEL]
+      if not frame then return end
+    end
     local r = current_target(c)
     local kind = r and shot_kind(entity.surface, r.entity.surface, entity.force)
     local need = kind and shot_cost(kind) or 0
@@ -762,8 +778,8 @@ local function refresh_panel(player)
     frame.dc_status.caption = {"dc-gui.status-" .. status, kind and select(2, shot_cost(kind)) or 1}
     frame.dc_charge.value = need > 0 and math.min(1, c.energy.energy / need) or 0
     frame.dc_charge_text.caption = need > 0 and {"dc-gui.charge", math.floor(c.energy.energy / 1e6), math.floor(need / 1e6)} or ""
-    frame.dc_space.caption = {"dc-gui.signal-space", c.space or 0}
-    frame.dc_charge_signal.caption = {"dc-gui.signal-charge", c.charge or 0}
+    frame.dc_signals.dc_space.number = c.space or 0
+    frame.dc_signals.dc_charge_signal.number = c.charge or 0
   else
     local n = storage.inflight[entity.unit_number] or 0
     frame.dc_incoming.caption = {"dc-gui.incoming", n}
@@ -842,6 +858,16 @@ script.on_event(defines.events.on_gui_elem_changed, function(e)
     rec.cargo = v and {name = v.name, quality = v.quality or "normal"} or nil
     if rec.entity and rec.entity.valid then apply_slots(rec, rec.entity.get_inventory(CHEST)) end
   end
+end)
+
+-- Q over a signal tile picks the signal up, as it does over a signal in the game's own panels (the game doesn't do it
+-- for a mod's tiles by itself). The key event says which GUI element the mouse was over.
+script.on_event("cargo-cannon-pipette", function(e)
+  local el = e.element
+  if not (el and el.valid and el.get_mod() == script.mod_name) then return end
+  local signal = el.tags.dc_signal and prototypes.virtual_signal[el.tags.dc_signal]
+  local player = game.get_player(e.player_index)
+  if signal and player then player.pipette(signal) end
 end)
 
 script.on_event(defines.events.on_gui_text_changed, function(e)

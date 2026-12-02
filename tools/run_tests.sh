@@ -48,7 +48,7 @@ for suite in "${SUITES[@]}"; do
     rm -f "$WORK/sl.zip"
     if [ "$suite" = upgrade ]; then  # ... with the released version (RELEASED = its commit)
       rm "$WORK/mods/cargo-cannon"
-      git -C "$ROOT" archive "${RELEASED:-df46f43}" cargo-cannon | tar -x -C "$WORK/mods"
+      git -C "$ROOT" archive "${RELEASED:-22a131b}" cargo-cannon | tar -x -C "$WORK/mods"
       grep '"version"' "$WORK/mods/cargo-cannon/info.json"
     fi
     run --create "$WORK/sl.zip" --map-gen-settings "$ROOT/tests/map-gen-settings.json" > "$WORK/sl-create.log" 2>&1 || { cat "$WORK/sl-create.log"; exit 1; }

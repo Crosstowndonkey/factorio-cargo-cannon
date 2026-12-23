@@ -1,4 +1,18 @@
 ---------------------------------------------------------------------------------------------------
+Version: 0.2.4
+Date: 2026-12-23
+  Bugfixes:
+    - The game crashed if a team (force) was merged into another while one of its capsules was in the air. The capsule
+      now lands for the team it was merged into.
+    - Pasting a blueprint over cannons and receivers that are already built now sets them up: cargo, target and the
+      other cannon settings, and the receiver's name (and its channel, if no other receiver uses it).
+    - Cargo that spoils away to nothing during the flight (biter eggs) made the capsule explode as if the receiver was
+      full, damaging it. It now lands empty, with a message.
+    - Copying settings from a cannon with no cargo or target picked left the other cannon's old ones in place. They are
+      now cleared.
+    - A damaged or hand-edited blueprint could crash the game when its cannon was built. Settings that make no sense are
+      now ignored.
+---------------------------------------------------------------------------------------------------
 Version: 0.2.3
 Date: 2026-12-02
   Changes:

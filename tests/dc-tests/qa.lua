@@ -100,6 +100,43 @@ function S.setup(T)
   T.g = C.build(n, "cargo-cannon", {-23, -50})
   T.g_rx2 = C.build(n, "cargo-cannon-receiver", {17, 30})
   C.load(T.g, 10, nil, 0)
+
+  -- 9 (0.2.4 pass). cargo that spoils away to nothing during the flight
+  T.egg_rx = C.build(p, "cargo-cannon-receiver", {10, -30})
+  T.egg = C.cannon(n, {-15, -50}, T.egg_rx, "biter-egg", 5, {full_stack = false})
+  T.egg.get_inventory(CHEST)[2].spoil_tick = game.tick + 200
+  -- 10. a force is merged into another while its capsule is in the air
+  game.create_force("dc-team")
+  T.team_rx = C.build(p, "cargo-cannon-receiver", {20, -30}, "dc-team")
+  T.team = C.build(n, "cargo-cannon", {-7, -50}, "dc-team")
+  C.load(T.team, 10, "iron-ore", 50)
+  DC("set_target", T.team, T.team_rx)
+  local c = DC("cannon", T.team)
+  c.energy.electric_buffer_size = 1e9
+  c.energy.energy = 1e9
+  -- 11. blueprints pasted over buildings that are already standing
+  T.over_src = C.build(n, "cargo-cannon", {1, -50})
+  T.over = C.build(n, "cargo-cannon", {9, -50})
+  T.over_src_rx = C.build(n, "cargo-cannon-receiver", {17, -50})
+  T.over_rx = C.build(n, "cargo-cannon-receiver", {25, -50})
+  T.over_rx2 = C.build(n, "cargo-cannon-receiver", {33, -50})
+  -- 12. a blueprint tag that isn't one of ours, or was changed by hand
+  T.odd_ghosts = {
+    n.create_entity{name = "entity-ghost", inner_name = "cargo-cannon", position = {41, -50}, force = "player",
+      tags = {dc_settings = {cargo = 5, target = "x", target_signal = true, energy = 7, status = {}}}},
+    n.create_entity{name = "entity-ghost", inner_name = "cargo-cannon-receiver", position = {49, -50}, force = "player",
+      tags = {dc_receiver = {name = {}, channel = "many"}}},
+  }
+end
+
+-- builds a blueprint of `source` (with this tag) over `target`, as the game does when a player pastes it there
+local function paste_over(n, source, target, tag_name, tag)
+  local inv = game.create_inventory(1)
+  inv[1].set_stack{name = "blueprint"}
+  inv[1].create_blueprint{surface = n, force = "player", area = source.selection_box}
+  inv[1].set_blueprint_entity_tag(1, tag_name, tag)
+  inv[1].build_blueprint{surface = n, force = "player", position = target.position, raise_built = true}
+  inv.destroy()
 end
 
 function S.tick(T, tick)
@@ -116,6 +153,31 @@ function S.tick(T, tick)
     T.witness = T.newcomer.surface.create_entity{name = "steel-chest", position = {10, 10}, force = "player"}
   end
 
+  if tick == 100 then
+    T.team_fired = count(T.team, "iron-ore") == 0
+    game.merge_forces("dc-team", "player")
+  end
+  if tick == 110 then
+    paste_over(n, T.over_src, T.over, "dc_settings", {cargo = {name = "steel-plate", quality = "normal"}, full_stack = false,
+      target = T.q_rx.unit_number, circuit_target = false})
+    paste_over(n, T.over_src_rx, T.over_rx, "dc_receiver", {name = "Pasted dock", channel = 6001})
+    -- copy / paste from a cannon with nothing picked clears the other's picks, as it does for the game's own settings
+    T.blank_src = C.build(n, "cargo-cannon", {1, -42})
+    T.blank_dst = C.build(n, "cargo-cannon", {9, -42})
+    DC("configure", T.blank_dst, {cargo = {name = "stone", quality = "normal"}, full_stack = false})
+    DC("set_target", T.blank_dst, T.q_rx)
+    T.blank_dst.copy_settings(T.blank_src, game.get_player(1))
+    T.over_rx2_channel = DC("receiver", T.over_rx2).channel
+    paste_over(n, T.over_src_rx, T.over_rx2, "dc_receiver", {name = "Second dock", channel = 6001})
+  end
+  if tick == 120 then
+    T.odd_ok, T.odd_error = pcall(function()
+      for i, ghost in pairs(T.odd_ghosts) do
+        local _, built = ghost.revive{raise_revive = true}
+        T.odd_ghosts[i] = built
+      end
+    end)
+  end
   if tick == 5 then
     -- 3: clone the cannon and the receiver, as a spaceship mod would (the whole area, wires and all)
     n.clone_area{source_area = {{-41, -52}, {-37, -48}}, destination_area = {{-41, -38}, {-37, -34}}}
@@ -255,6 +317,29 @@ function S.tick(T, tick)
     -- 8
     check("panel: an old panel left open in a 0.2.2 save is rebuilt with the signal tiles (no crash)",
       T.old_panel_rebuilt, T.old_panel_info)
+    -- 9
+    check("cargo that spoiled away on the way doesn't blow up the receiver", count(T.egg, "biter-egg") == 0 and
+      T.egg_rx.health == T.egg_rx.max_health, T.egg_rx.health .. "/" .. T.egg_rx.max_health)
+    -- 10
+    check("a capsule in the air when its force is merged still lands", T.team_fired and count(T.team_rx, "iron-ore") == 50,
+      "fired " .. tostring(T.team_fired) .. ", " .. count(T.team_rx, "iron-ore") .. " arrived")
+    -- 11
+    local o = DC("cannon", T.over)
+    check("a blueprint pasted over a standing cannon sets it up", o.cargo and o.cargo.name == "steel-plate" and
+      o.full_stack == false and o.target == T.q_rx.unit_number and T.over.get_inventory(CHEST).get_filter(2) ~= nil,
+      serpent.line({o.cargo, o.full_stack, o.target}))
+    local bl = DC("cannon", T.blank_dst)
+    check("copy / paste from an unset cannon clears the target and cargo", bl.cargo == nil and bl.target == nil and
+      bl.full_stack == true, serpent.line({bl.cargo, bl.target, bl.full_stack}))
+    local r1, r2 = DC("receiver", T.over_rx), DC("receiver", T.over_rx2)
+    check("... and over a receiver: its name, and its channel when that is free", r1.name == "Pasted dock" and r1.channel == 6001,
+      r1.name .. " #" .. r1.channel)
+    check("... but a channel another receiver uses isn't taken twice", r2.name == "Second dock" and
+      r2.channel == T.over_rx2_channel, r2.name .. " #" .. r2.channel)
+    -- 12
+    local odd, odd_rx = T.odd_ok and DC("cannon", T.odd_ghosts[1]), T.odd_ok and DC("receiver", T.odd_ghosts[2])
+    check("broken blueprint tags are ignored", odd and odd.cargo == nil and odd.target == nil and odd.energy.valid and
+      odd_rx and type(odd_rx.name) == "string" and type(odd_rx.channel) == "number", tostring(T.odd_error))
     return true
   end
 end

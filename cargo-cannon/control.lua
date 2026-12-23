@@ -124,6 +124,41 @@ end
 -- Building and removing
 ---------------------------------------------------------------------------------------------------------
 
+-- Settings from a blueprint or ghost tag. Tags can hold anything (another mod's, or a blueprint string changed by
+-- hand), so only our own fields are read, each only if it has the right shape.
+local function signal_or_nil(s)
+  if type(s) == "table" and type(s.name) == "string" and (s.type == nil or type(s.type) == "string") and
+     (s.quality == nil or type(s.quality) == "string") then return s end
+end
+local COMPARATORS = {[">"] = true, ["<"] = true, ["="] = true, ["≥"] = true, [">="] = true, ["≤"] = true, ["<="] = true,
+                     ["≠"] = true, ["!="] = true}
+local function clean_settings(t)
+  if type(t) ~= "table" then return {} end
+  local out = {}
+  if type(t.target) == "number" then out.target = t.target end
+  local cargo = t.cargo
+  if type(cargo) == "table" and type(cargo.name) == "string" then
+    out.cargo = {name = cargo.name, quality = type(cargo.quality) == "string" and cargo.quality or "normal"}
+  end
+  if type(t.full_stack) == "boolean" then out.full_stack = t.full_stack end
+  if type(t.circuit_target) == "boolean" then out.circuit_target = t.circuit_target end
+  out.target_signal = signal_or_nil(t.target_signal)
+  -- 0.1.0's own condition (see move_old_condition)
+  local old = t.condition
+  if t.circuit_enable == true then out.circuit_enable = true end
+  if type(old) == "table" and signal_or_nil(old.signal) and COMPARATORS[old.comparator] and
+     (old.constant == nil or type(old.constant) == "number") then
+    out.condition = {signal = old.signal, comparator = old.comparator, constant = old.constant}
+  end
+  return out
+end
+local function clean_receiver(t)
+  if type(t) ~= "table" then return nil end
+  return {name = type(t.name) == "string" and t.name ~= "" and t.name or nil,
+          channel = type(t.channel) == "number" and t.channel or nil,
+          unit = type(t.unit) == "number" and t.unit or nil, spot = t.spot}
+end
+
 local function default_cannon(entity)
   return {entity = entity, target = nil, cargo = nil, full_stack = true,
           circuit_target = false, target_signal = nil, status = "no-target", space = 0, charge = 0}
@@ -269,10 +304,10 @@ local function add_cannon(entity, tags)
   if not storage.buckets then init_storage() end -- (a save from a test build of the same version)
   storage.buckets[bucket_of(entity.unit_number)][entity.unit_number] = true
   if tags and tags.dc_settings then
-    for k, v in pairs(tags.dc_settings) do c[k] = v end
+    for k, v in pairs(clean_settings(tags.dc_settings)) do c[k] = v end
     move_old_condition(c)  -- a blueprint saved with 0.1.0
   end
-  if tags and tags.dc_energy then c.energy.energy = tags.dc_energy end
+  if tags and type(tags.dc_energy) == "number" then c.energy.energy = tags.dc_energy end
   forget_missing(c)
   apply_slots(c, entity.get_inventory(CHEST))
 end
@@ -311,15 +346,15 @@ end
 local function add_receiver(entity, tags, keep_channel)
   tags = replaced_here(entity) or tags
   local unit = entity.unit_number
-  local old = tags and tags.dc_receiver
+  local old = tags and clean_receiver(tags.dc_receiver)
   local r = {entity = entity}
   if old then
     local back = old.unit and not storage.receivers[old.unit] and (old.spot == nil or old.spot == spot(entity))
-    r.name = old.name
     r.channel = old.channel
-    if not (back or keep_channel) and (not r.channel or channel_in_use(r.channel, entity.force)) then
+    if not r.channel or (not (back or keep_channel) and channel_in_use(r.channel, entity.force)) then
       r.channel = new_channel(entity.force)
     end
+    r.name = old.name or ("Receiver " .. r.channel)
     if back then take_over_receiver(old.unit, unit) end
   else
     r.channel = new_channel(entity.force)
@@ -490,7 +525,14 @@ local function land(flight)
   if r and r.entity.valid then
     local inv = r.entity.get_inventory(CHEST)
     local stack = box[1]
-    if stack.valid_for_read and inv.get_insertable_count({name = stack.name, quality = stack.quality.name}) >= stack.count then
+    if not stack.valid_for_read then
+      -- the cargo spoiled away to nothing on the way (biter eggs do): an empty capsule needs no room
+      surface.create_entity{name = "explosion-hit", position = r.entity.position}
+      if f then f.print({"cargo-cannon.spoiled", item_text(flight.cargo), gps(surface, r.entity.position)}) end
+      box.destroy()
+      return
+    end
+    if inv.get_insertable_count({name = stack.name, quality = stack.quality.name}) >= stack.count then
       inv.insert(stack)
       surface.create_entity{name = "explosion-hit", position = r.entity.position}
       box.destroy()
@@ -511,6 +553,13 @@ script.on_event(defines.events.on_surface_deleted, function(e)
   end
 end)
 
+-- A force merged into another while its capsules are in the air: they're the other force's now.
+script.on_event(defines.events.on_forces_merged, function(e)
+  for _, fl in pairs(storage.flights) do
+    if fl.force == e.source_name then fl.force = e.destination.name end
+  end
+end)
+
 local function update_flights()
   local tick = game.tick
   local flights = storage.flights
@@ -523,7 +572,7 @@ local function update_flights()
       if surface then
         local p = fl.position
         surface.create_entity{name = FLIGHT, position = {p.x - 10, p.y - 60}, target = p,
-                              speed = 61 / FALL_TICKS, force = fl.force}
+                              speed = 61 / FALL_TICKS, force = game.forces[fl.force] and fl.force or "neutral"}
       end
     end
     if tick >= fl.arrive then
@@ -883,6 +932,32 @@ end)
 -- Copy / paste and blueprints carry a cannon's settings
 ---------------------------------------------------------------------------------------------------------
 
+-- Gives a standing cannon all of these settings; one that isn't there (no cargo picked, no target) is cleared.
+local function apply_settings(c, t)
+  local default = default_cannon(c.entity)
+  for _, k in pairs(CANNON_SETTINGS) do
+    if t[k] ~= nil then c[k] = t[k] else c[k] = default[k] end
+  end
+  forget_missing(c)
+  apply_slots(c, c.entity.get_inventory(CHEST))
+end
+
+-- A blueprint pasted over a cannon or receiver that is already standing sets it up like a newly built one. (On a ghost
+-- the game itself replaces the tags.) A receiver takes the blueprint's channel only if no other receiver has it.
+script.on_event(defines.events.on_blueprint_settings_pasted, function(e)
+  local entity, tags = e.entity, e.tags
+  if not (tags and entity.valid) then return end
+  if entity.name == CANNON and type(tags.dc_settings) == "table" then
+    adopt(entity)
+    apply_settings(storage.cannons[entity.unit_number], clean_settings(tags.dc_settings))
+  elseif entity.name == RECEIVER and type(tags.dc_receiver) == "table" then
+    adopt(entity)
+    local r, new = storage.receivers[entity.unit_number], clean_receiver(tags.dc_receiver)
+    if new.name then r.name = new.name end
+    if new.channel and not channel_in_use(new.channel, entity.force) then r.channel = new.channel end
+  end
+end)
+
 -- (The circuit condition is the game's own, so the game copies it.) Between receivers, the name is copied (a
 -- channel is copied only by blueprints, and only when it's free: two receivers on one channel is never what you want).
 script.on_event(defines.events.on_entity_settings_pasted, function(e)
@@ -890,10 +965,7 @@ script.on_event(defines.events.on_entity_settings_pasted, function(e)
   if not (src.valid and dst.valid and src.name == dst.name) then return end
   if src.name == CANNON then
     local a, b = storage.cannons[src.unit_number], storage.cannons[dst.unit_number]
-    if a and b then
-      for k, v in pairs(settings_of(a)) do b[k] = v end
-      apply_slots(b, dst.get_inventory(CHEST))
-    end
+    if a and b then apply_settings(b, settings_of(a)) end
   elseif src.name == RECEIVER then
     local a, b = storage.receivers[src.unit_number], storage.receivers[dst.unit_number]
     if a and b then b.name = a.name end

@@ -44,8 +44,9 @@ with it.
     receivers destroyed mid-flight, a deleted planet, copy / paste, blueprints, the GUI (incl. the signal tiles and Q);
   - `edge` (26): rewiring, robot quality upgrades with a capsule in the air, destroyed and rebuilt buildings, no power,
     cargo and signals from removed mods, helpers destroyed behind the mod's back;
-  - `qa` (18): the 0.2.2 and 0.2.3 QA passes - quality capsules, a deleted platform whose surface index is reused, cloned
-    buildings, channels, receivers in blueprints and copy / paste, buildings placed without an event, the panel's controls, a panel left open in a 0.2.2 save;
+  - `qa` (25): the 0.2.2, 0.2.3 and 0.2.4 QA passes - quality capsules, a deleted platform whose surface index is reused, cloned
+    buildings, channels, receivers in blueprints and copy / paste, buildings placed without an event, the panel's controls, a panel left open in a 0.2.2 save,
+    cargo that spoils away in flight, a force merged mid-flight, blueprints pasted over standing buildings, broken tags;
   - `saveload` (tests/dc-saveload, 8): saved with capsules in the air on a headless server, loaded, and landed;
   - `upgrade` (8): the same, but saved by the last released version (from git) and loaded with this one.
 - `tools/run_screens.sh` opens a real game window for about a minute (throwaway save) and saves screenshots of what
